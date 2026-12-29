@@ -13,7 +13,7 @@ npm run setup
 It asks a few questions, then:
 
 1. Makes your brain's folder, in Google Drive if it's on your computer.
-2. Connects Claude Code and Codex if you have them, after asking.
+2. Connects Claude Code and Codex if you have them, after asking. If one is already connected to another brain, it's left as it is.
 3. Sets up the app, on this computer only or online with a free [Vercel](https://vercel.com) account.
 
 For the app online, there are a few minutes to do yourself in the browser: sign in to Vercel, make a sign-in client at Google, and turn on Google Drive for it. Setup opens each page and tells you what to choose. It sends your settings straight to your own Vercel project, and never shows Google's secret or writes it to a file. Delete the file you downloaded from Google once you're signed in.

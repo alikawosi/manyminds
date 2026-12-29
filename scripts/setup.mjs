@@ -1,7 +1,7 @@
 // Sets up a brain from the terminal, one question at a time: npm run setup
 // Run it again to carry on where it stopped, to add a part you skipped, or to update your site.
 import { spawn, spawnSync } from "node:child_process";
-import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
@@ -88,32 +88,46 @@ export const LOCAL_AGENTS = {
   codex: { name: "Codex", folder: ".codex", skills: ".agents/skills", rules: ".codex/AGENTS.md" },
 };
 
-/** Gives a coding agent the vault's skills and message. Never replaces a skill it didn't add. Returns the skills it left alone. */
+/**
+ * Gives a coding agent the vault's skills and message. If it already has skills with those names that setup
+ * didn't add, perhaps from another brain, nothing changes and their names are returned.
+ */
 export function connectAgent(agent, vault, { home = homedir(), copy = WINDOWS } = {}) {
   const { skills, rules } = LOCAL_AGENTS[agent];
-  const kept = [];
-  mkdirSync(join(home, skills), { recursive: true });
-  for (const name of readdirSync(join(vault, "skills"))) {
-    const from = join(vault, "skills", name);
-    const to = join(home, skills, name);
-    if (!existsSync(join(from, "SKILL.md"))) continue;
-    // A link to nowhere is left over from a vault that has moved.
-    if (lstatSync(to, { throwIfNoEntry: false })?.isSymbolicLink() && !existsSync(to)) rmSync(to);
-    if (existsSync(to)) {
-      if (realpathSync(to) !== realpathSync(from)) kept.push(name);
-    } else if (copy) cpSync(from, to, { recursive: true });
-    else symlinkSync(from, to);
-  }
   const file = join(home, rules);
   const before = existsSync(file) ? readFileSync(file, "utf8") : "";
-  const block = `${START}\n${messageFor(agent, `the folder \`${vault}\``)}\n${END}`;
   const [start, end] = [before.indexOf(START), before.indexOf(END)];
-  const after = start >= 0 && end > start
+  const marked = start >= 0 && end > start;
+  // The vault setup connected last time. Only links into it, or copies made beside it, are ours to change.
+  const last = marked ? /the folder `([^`]+)`/.exec(before.slice(start, end))?.[1] : undefined;
+  const names = readdirSync(join(vault, "skills")).filter((name) => existsSync(join(vault, "skills", name, "SKILL.md")));
+  const ours = (name) => {
+    const to = join(home, skills, name);
+    const found = lstatSync(to, { throwIfNoEntry: false });
+    if (!found) return true;
+    const mine = [vault, last].filter(Boolean).map((v) => join(v, "skills", name));
+    return found.isSymbolicLink() ? mine.includes(resolve(dirname(to), readlinkSync(to))) : copy && !!last;
+  };
+  // The whole skills folder can be a link too, and lead nowhere while Google Drive is closed.
+  const folder = join(home, skills);
+  const closed = lstatSync(folder, { throwIfNoEntry: false }) && !existsSync(folder);
+  const taken = closed ? names : names.filter((name) => !ours(name));
+  if (taken.length) return taken;
+
+  mkdirSync(folder, { recursive: true });
+  for (const name of names) {
+    const to = join(home, skills, name);
+    rmSync(to, { recursive: true, force: true }); // For a link, this removes the link and not what it points to.
+    if (copy) cpSync(join(vault, "skills", name), to, { recursive: true });
+    else symlinkSync(join(vault, "skills", name), to);
+  }
+  const block = `${START}\n${messageFor(agent, `the folder \`${vault}\``)}\n${END}`;
+  const after = marked
     ? before.slice(0, start) + block + before.slice(end + END.length)
     : `${before.trimEnd()}${before.trim() ? "\n\n" : ""}${block}\n`;
   mkdirSync(dirname(file), { recursive: true });
   if (after !== before) writeFileSync(file, after);
-  return kept;
+  return [];
 }
 
 // ---------- Talking to the person ----------
@@ -266,9 +280,10 @@ async function agentStep(vault) {
     if (!local || !existsSync(join(homedir(), local.folder)) || !existsSync(join(vault, "skills"))) continue;
     say(`${local.name} is on this computer. This adds the brain's six skills to ~/${local.skills}, and a short message to ~/${local.rules}.`);
     if (!(await yes(`Connect ${local.name}?`))) continue;
-    const kept = connectAgent(id, vault);
-    say(`Connected. ${local.name} may ask for access to the folder the first time.`);
-    if (kept.length) say(`You already have skills with these names, so they were left as they are: ${kept.join(", ")}.`);
+    const taken = connectAgent(id, vault);
+    say(taken.length
+      ? `Nothing was changed. ${local.name} already has skills called ${taken.join(", ")}, perhaps from another brain. To use this one instead, remove them from ~/${local.skills} and run setup again.`
+      : `Connected. ${local.name} may ask for access to the folder the first time.`);
     say();
   }
   const other = agents.find((a) => !LOCAL_AGENTS[a]) ?? agents[0] ?? "claude";

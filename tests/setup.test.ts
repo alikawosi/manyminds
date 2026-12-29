@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadEnv } from "vite";
@@ -61,23 +61,51 @@ describe("connecting a coding agent", () => {
     expect(connectAgent("claude", vault, { home, copy: false })).toEqual([]);
     expect(readFileSync(join(home, ".claude/CLAUDE.md"), "utf8")).toBe(once);
   });
-  it("leaves someone's own skill alone, and follows a vault that moved", () => {
+  it("follows its own vault when that moves", () => {
     const home = temp();
-    const from = temp();
-    const old = vaultIn(from);
-    mkdirSync(skill(home, "brain-save"), { recursive: true });
-    expect(connectAgent("claude", old, { home, copy: false })).toEqual(["brain-save"]);
+    const old = vaultIn(temp());
+    connectAgent("claude", old, { home, copy: false });
     const moved = join(temp(), "moved");
     renameSync(old, moved);
-    expect(connectAgent("claude", moved, { home, copy: false })).toEqual(["brain-save"]);
+    expect(connectAgent("claude", moved, { home, copy: false })).toEqual([]);
     expect(realpathSync(skill(home))).toBe(realpathSync(join(moved, "skills/brain-read")));
     const text = readFileSync(join(home, ".claude/CLAUDE.md"), "utf8");
     expect(text).toContain(moved);
     expect(text).not.toContain(old);
   });
+  // Someone's own skill, another brain connected by hand, and that brain while Google Drive is closed.
+  it.each(["own", "another brain", "another brain, not open"])("changes nothing when a skill's name is taken: %s", (kind) => {
+    for (const copy of [false, true]) {
+      const home = temp();
+      const other = vaultIn(temp());
+      mkdirSync(join(home, ".claude/skills"), { recursive: true });
+      writeFileSync(join(home, ".claude/CLAUDE.md"), "Mine.\n");
+      if (kind === "own") mkdirSync(skill(home));
+      else symlinkSync(join(other, "skills/brain-read"), skill(home));
+      if (kind.endsWith("not open")) renameSync(other, `${other}-away`);
+      expect(connectAgent("claude", vaultIn(temp()), { home, copy })).toEqual(["brain-read"]);
+      expect(readdirSync(join(home, ".claude/skills"))).toEqual(["brain-read"]);
+      if (kind !== "own") expect(readlinkSync(skill(home))).toBe(join(other, "skills/brain-read"));
+      expect(readFileSync(join(home, ".claude/CLAUDE.md"), "utf8")).toBe("Mine.\n");
+    }
+  });
+  it("changes nothing when the whole skills folder links to another brain, open or not", () => {
+    const home = temp();
+    const other = vaultIn(temp());
+    mkdirSync(join(home, ".claude"));
+    symlinkSync(join(other, "skills"), join(home, ".claude/skills"));
+    const read = () => readFileSync(join(other, "skills/brain-read/SKILL.md"), "utf8");
+    const before = read();
+    expect(connectAgent("claude", vaultIn(temp()), { home, copy: false })).toHaveLength(6);
+    expect(read()).toBe(before);
+    renameSync(other, `${other}-away`);
+    expect(connectAgent("claude", vaultIn(temp()), { home, copy: false })).toHaveLength(6);
+    expect(existsSync(join(home, ".claude/CLAUDE.md"))).toBe(false);
+  });
   it("copies the skills where links don't work", () => {
     const home = temp();
-    connectAgent("claude", vaultIn(temp()), { home, copy: true });
+    const vault = vaultIn(temp());
+    for (let i = 0; i < 2; i++) expect(connectAgent("claude", vault, { home, copy: true })).toEqual([]);
     expect(existsSync(join(skill(home), "SKILL.md"))).toBe(true);
   });
 });
