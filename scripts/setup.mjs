@@ -1,9 +1,9 @@
 // Sets up a brain from the terminal, one question at a time: npm run setup
 // Run it again to carry on where it stopped, to add a part you skipped, or to update your site.
 import { spawn, spawnSync } from "node:child_process";
-import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve, sep } from "node:path";
 import { createInterface } from "node:readline";
 import { Writable } from "node:stream";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -237,7 +237,7 @@ async function vaultStep() {
   const place = await choose("Where should it live?", [
     ...drives.map((d) => [d, `Google Drive: ${d}`]),
     ["other", "Another folder. I'll type it"],
-    ["here", "On this computer only. You can move it to Google Drive later"],
+    ["here", "On this computer only. Setup can move it to Google Drive later"],
   ], drives.length ? 1 : 2);
   const parent = place === "here" ? join(ROOT, "vaults") : place !== "other" ? place : await ask("Type the folder to put it in, or drag it here", {
     check: (v) => {
@@ -281,6 +281,7 @@ async function agentStep(vault) {
     say(`${local.name} is on this computer. This adds the brain's six skills to ~/${local.skills}, and a short message to ~/${local.rules}.`);
     if (!(await yes(`Connect ${local.name}?`))) continue;
     const taken = connectAgent(id, vault);
+    if (!taken.length) remember({ agents: [...new Set([...(state.agents ?? []), id])] });
     say(taken.length
       ? `Nothing was changed. ${local.name} already has skills called ${taken.join(", ")}, perhaps from another brain. To use this one instead, remove them from ~/${local.skills} and run setup again.`
       : `Connected. ${local.name} may ask for access to the folder the first time.`);
@@ -295,7 +296,7 @@ async function agentStep(vault) {
 async function appStep(vault) {
   heading("3. The app");
   const choice = await choose("Where do you want to use it?", [
-    ["online", state.ready ? `Online, at ${state.site}. This updates it` : "Online, so it's on your phone too. Needs a free Vercel account"],
+    ["online", state.ready === vault ? `Online, at ${state.site}. This updates it` : "Online, so it's on your phone too. Needs a free Vercel account"],
     ["local", "On this computer only"],
     ["later", "Not now"],
   ]);
@@ -360,7 +361,40 @@ const siteAddress = (v) => {
   return url.origin;
 };
 
+/** The app online reads Google Drive, so the folder your AIs use must be the one Drive keeps in step. Returns where it is. */
+async function intoDrive(vault) {
+  const inside = (dir) => resolve(vault).startsWith(resolve(dir) + sep);
+  const drives = findDrives();
+  if (drives.some(inside)) return vault;
+  if (!inside(join(ROOT, "vaults")) && (await yes(`\nDoes Google Drive keep ${vault} in step?`, false))) return vault;
+  if (!drives.length) {
+    throw new Stop(`The app online reads your brain from Google Drive, and ${basename(vault)} is only on this computer.\nInstall Google Drive for desktop and sign in: https://www.google.com/drive/download/\nThen run npm run setup again, and it will move your brain there.`);
+  }
+  say("\nThe app online reads your brain from Google Drive, so your brain needs to move there.");
+  const drive = drives.length === 1 ? drives[0] : await choose("Which one?", drives.map((d) => [d, d]));
+  const to = join(drive, basename(vault));
+  if (existsSync(to)) throw new Stop(`${to} already exists, so nothing was moved. Rename one of the two folders, then run npm run setup again.`);
+  if (!(await yes(`Move it to ${to}?`))) throw new Stop("Nothing was moved. Run npm run setup again when you want the app online.");
+  try {
+    renameSync(vault, to);
+    say("Moved.");
+  } catch {
+    // Drive can be a separate disk, where a folder has to be copied. The original stays until its owner deletes it.
+    cpSync(vault, to, { recursive: true, errorOnExist: true, force: false });
+    const old = `${vault}-old`;
+    if (!existsSync(old)) renameSync(vault, old);
+    say(`Copied. The original is still on this computer, ${existsSync(vault) ? `in ${vault}` : `now called ${old}`}. Delete it once you've checked the new one.`);
+  }
+  remember({ vault: to });
+  for (const id of state.agents ?? []) {
+    const taken = connectAgent(id, to);
+    say(taken.length ? `${LOCAL_AGENTS[id].name} still uses the old folder, because its skills have changed: ${taken.join(", ")}.` : `${LOCAL_AGENTS[id].name} now uses the new folder.`);
+  }
+  return to;
+}
+
 async function onlineStep(vault) {
+  vault = await intoDrive(vault);
   heading("Vercel");
   say("Vercel runs your copy of the app. If you're not signed in, it will ask you to.");
   if (!vercel(["whoami"], { quiet: true }).ok && !vercel(["login"], { show: true }).ok) {
@@ -389,7 +423,9 @@ async function onlineStep(vault) {
   }
   remember({ team, project });
 
-  if (state.ready && !(await yes("Change your Google settings too?", false))) {
+  // `ready` names the vault the site was set up with. Another vault needs its own folder address.
+  const keepClient = !!state.ready && !(await yes("Change your Google sign-in too?", false));
+  if (keepClient && state.ready === vault) {
     say("\nPutting the newest version online. This can take a minute or two.");
     deploy(project, scope);
     return finished(state.site);
@@ -406,7 +442,7 @@ async function onlineStep(vault) {
     remember({ site: await ask("Your site's address", { fallback: found || first.productionUrl || "", check: siteAddress }) });
   }
 
-  const client = await googleStep(state.site);
+  const client = keepClient ? undefined : await googleStep(state.site);
   heading("Your notes");
   const account = /GoogleDrive-([^\\/]+@[^\\/]+)[\\/]/.exec(vault)?.[1] ?? "";
   const email = await ask("The Google address that owns the brain's folder. Only it can sign in", {
@@ -417,7 +453,7 @@ async function onlineStep(vault) {
     },
   });
   say(`\nFind ${basename(vault)} in Google Drive, open it, and copy the address from the top of the browser.`);
-  if (vault.startsWith(join(ROOT, "vaults"))) say("It isn't there yet: drag the folder from this computer into the Drive page first. From then on, the one in Drive is the real one.");
+  say("If it isn't there yet, give Google Drive a moment to upload it.");
   open("https://drive.google.com/drive/my-drive");
   const folder = await ask("The folder's address", {
     check: (v) => {
@@ -428,7 +464,7 @@ async function onlineStep(vault) {
   });
 
   say("\nSaving your settings in Vercel, then putting the app online with them.");
-  const settings = { GOOGLE_CLIENT_ID: client.id, GOOGLE_CLIENT_SECRET: client.secret, ALLOWED_EMAILS: email, VAULT_FOLDER_ID: folder, APP_URL: state.site };
+  const settings = { ...(client && { GOOGLE_CLIENT_ID: client.id, GOOGLE_CLIENT_SECRET: client.secret }), ALLOWED_EMAILS: email, VAULT_FOLDER_ID: folder, APP_URL: state.site };
   for (const [name, value] of Object.entries(settings)) {
     const saved = vercel(["env", "add", name, "--environment", "production", "--force", "--sensitive", "--yes", "--project", project, ...scope], { input: value, quiet: true });
     if (!saved.ok) throw new Stop(`Vercel didn't save ${name}. It said:\n${saved.error.replaceAll(value, "…").trim()}\n\nRun npm run setup to try again.`);
@@ -441,7 +477,7 @@ async function onlineStep(vault) {
   }
   if (session?.missing?.length) throw new Stop(`The site is up, but it still needs: ${session.missing.join(", ")}. Run npm run setup to try again.`);
   if (!session) say(`\nCouldn't check ${state.site} from here. Open it to see if it's up.`);
-  remember({ ready: true });
+  remember({ ready: vault });
   return finished(state.site);
 }
 

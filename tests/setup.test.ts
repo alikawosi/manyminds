@@ -168,12 +168,23 @@ else if (command === "env add") { log({ args, value: fs.readFileSync(0, "utf8") 
 
   it("goes online, stops halfway without losing its place, and never shows or saves the secret", () => {
     const s = setUp();
-    const start = ["2", "", "Jo", "claude", "1", "taken", "no", "jo-brain", ""];
-    const first = s.run(start); // The answers run out at Google's step.
+    mkdirSync(join(s.home, ".claude"));
+    const noDrive = s.run(["2", "", "Jo", "claude", "yes", "1"]);
+    expect(noDrive.status).toBe(1);
+    expect(noDrive.text).toContain("only on this computer");
+
+    // Drive arrives, so the brain moves there and Claude Code follows it.
+    mkdirSync(join(s.home, "My Drive"));
+    const first = s.run(["", "no", "1", "yes", "taken", "no", "jo-brain", ""]); // The answers run out at Google's step.
+    const moved = join(s.home, "My Drive/my_brain");
+    expect(existsSync(join(moved, "AGENTS.md"))).toBe(true);
+    expect(existsSync(join(s.root, "vaults/my_brain"))).toBe(false);
+    expect(realpathSync(skill(s.home))).toBe(realpathSync(join(moved, "skills/brain-read")));
+    expect(readFileSync(join(s.home, ".claude/CLAUDE.md"), "utf8")).toContain(moved);
     expect(first.status).toBe(1);
     expect(first.text).toContain(`${SITE}/api/auth/callback`);
 
-    const rest = ["", "1", "nope", s.google, "", "not an email", "Jo@Example.com", "https://drive.google.com/drive/my-drive", FOLDER];
+    const rest = ["", "no", "1", "nope", s.google, "", "not an email", "Jo@Example.com", "https://drive.google.com/drive/my-drive", FOLDER];
     const failed = s.run(rest, { FAIL: "GOOGLE_CLIENT_SECRET" });
     expect(failed.status).toBe(1);
     expect(failed.text).toContain("Vercel didn't save GOOGLE_CLIENT_SECRET");
@@ -194,8 +205,15 @@ else if (command === "env add") { log({ args, value: fs.readFileSync(0, "utf8") 
     expect(JSON.stringify(log.map((l) => l.args))).not.toContain("TOP-SECRET");
     expect(first.text + failed.text + second.text + readFileSync(join(s.root, ".manyminds.json"), "utf8")).not.toContain("TOP-SECRET");
 
-    const update = s.run(["", "1", "no"]);
+    const update = s.run(["", "no", "1", "no"]);
     expect(update.status, update.text).toBe(0);
     expect(s.log().filter((l) => l.files)).toHaveLength(3);
+
+    // Another vault needs its own folder, but not a new Google client.
+    const before = s.log().length;
+    const other = s.run(["no", "1", "second_brain", "Jo", "claude", "no", "1", "no", "jo@example.com", `${FOLDER}2`]);
+    expect(other.status, other.text).toBe(0);
+    expect(s.log().slice(before).map((l) => l.files ? "deploy" : `${l.args[2]}=${l.value}`)).toEqual(
+      ["ALLOWED_EMAILS=jo@example.com", `VAULT_FOLDER_ID=${FOLDER}2`, `APP_URL=${SITE}`, "deploy"]);
   }, 90_000);
 });

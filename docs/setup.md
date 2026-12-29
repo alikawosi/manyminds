@@ -16,7 +16,7 @@ It asks a few questions, then:
 2. Connects Claude Code and Codex if you have them, after asking. If one is already connected to another brain, it's left as it is.
 3. Sets up the app, on this computer only or online with a free [Vercel](https://vercel.com) account.
 
-For the app online, there are a few minutes to do yourself in the browser: sign in to Vercel, make a sign-in client at Google, and turn on Google Drive for it. Setup opens each page and tells you what to choose. It sends your settings straight to your own Vercel project, and never shows Google's secret or writes it to a file. Delete the file you downloaded from Google once you're signed in.
+The app online reads your brain from Google Drive, so it needs Google Drive for desktop. If your brain is only on this computer, setup offers to move it. There are also a few things to do yourself in the browser: sign in to Vercel, make a sign-in client at Google, and turn on Google Drive for it. Setup opens each page and tells you what to choose. It sends your settings straight to your own Vercel project, and never shows Google's secret or writes it to a file. Delete the file you downloaded from Google once you're signed in.
 
 You can stop at any time and run `npm run setup` again to carry on. Setup only shows you the message for AIs that work from Google Drive, so afterwards [connect your other AIs](connect-your-ais.md).
 
