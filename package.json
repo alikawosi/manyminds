@@ -11,6 +11,7 @@
   "scripts": {
     "dev": "vite",
     "demo": "node scripts/make-sample-vault.mjs && vite --mode demo",
+    "setup": "node scripts/setup.mjs",
     "new-vault": "node scripts/new-vault.mjs",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",

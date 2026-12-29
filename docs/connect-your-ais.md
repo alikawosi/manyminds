@@ -1,6 +1,6 @@
 # Connect your AIs
 
-Each AI needs two things: access to the vault folder, and the habit of reading `AGENTS.md` first. Do the [setup guide](setup.md) up to step 2 before this.
+Each AI needs two things: access to the vault folder, and the habit of reading `AGENTS.md` first. Make your vault with the [setup guide](setup.md) before this. If `npm run setup` connected Claude Code or Codex for you, skip those two.
 
 Apps change often. If a menu here has moved, follow the link beside it.
 

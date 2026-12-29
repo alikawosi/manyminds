@@ -6,6 +6,7 @@ dist
 !.env.example
 !.env.demo
 /vaults
+.manyminds.json
 .vercel
 test-results
 playwright-report
