@@ -1,0 +1,11 @@
+node_modules
+dist
+.sample-vault
+.env
+.env.*
+!.env.example
+!.env.demo
+/vaults
+.vercel
+test-results
+playwright-report

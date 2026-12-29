@@ -1,0 +1,2 @@
+- 2026-12-20: Filed three notes. Waiting for the owner: confirm the lease date on [[Harbour Cafe]].
+- 2026-12-21: Tidied links. Nothing waiting for the owner.

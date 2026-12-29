@@ -1,0 +1,52 @@
+{
+  "name": "manyminds",
+  "private": true,
+  "version": "0.1.0",
+  "description": "A shared memory for you and your AI agents: linked Markdown notes in your own Google Drive, and a private app to read and write them.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": "22.x"
+  },
+  "scripts": {
+    "dev": "vite",
+    "demo": "node scripts/make-sample-vault.mjs && vite --mode demo",
+    "new-vault": "node scripts/new-vault.mjs",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "@fontsource-variable/atkinson-hyperlegible-next": "^5.3.1",
+    "d3-force": "^3.0.1",
+    "d3-selection": "^3.0.1",
+    "d3-zoom": "^3.0.1",
+    "hono": "^4.13.28",
+    "idb-keyval": "^6.3.0",
+    "jose": "^6.3.1",
+    "lucide-react": "^1.96.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1",
+    "unist-util-visit": "^5.2.0",
+    "wouter": "^3.13.0",
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "@hono/node-server": "^2.2.0",
+    "@playwright/test": "^1.63.0",
+    "@types/d3-force": "^3.0.10",
+    "@types/d3-selection": "^3.0.14",
+    "@types/d3-zoom": "^3.0.9",
+    "@types/mdast": "^4.0.4",
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "typescript": "5.9",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}
