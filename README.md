@@ -21,10 +21,18 @@ npm run demo
 
 ## Set up your own
 
-[Setup guide](docs/setup.md): make your vault, connect Google, and put the app online.
-[Connect your AIs](docs/connect-your-ais.md): give each assistant the same rules and skills.
+You need Git, a Google account, and Node 22 or newer. Run these one at a time, and answer the questions:
 
-You need a Google account. The app runs on [Vercel](https://vercel.com), or on your own computer only.
+```
+git clone https://github.com/alikawosi/manyminds
+cd manyminds
+npm run setup
+```
+
+It makes your vault, connects Claude Code and Codex, and sets up the app on your computer, or online with [Vercel](https://vercel.com) so it's on your phone too. Google's part happens in your browser, and setup takes you to the right pages.
+
+[Setup guide](docs/setup.md): what setup does, how to update, and every step by hand.
+[Connect your AIs](docs/connect-your-ais.md): give each assistant the same rules and skills.
 
 ## What's here
 
@@ -35,6 +43,7 @@ You need a Google account. The app runs on [Vercel](https://vercel.com), or on y
 | `src/components`, `src/lib` | Shared pieces: links, Markdown, search, syncing, writing notes |
 | `server` | Sign-in, sessions and the vault. `store.ts` is the interface a new kind of storage implements |
 | `api/index.ts` | The server's entry point on Vercel |
+| `scripts/setup.mjs` | The questions behind `npm run setup` |
 | `sample-vault` | Invented notes for the demo and tests |
 
 ```
